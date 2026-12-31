@@ -106,7 +106,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h1 class="font-display font-bold text-sm sm:text-lg text-white truncate tracking-wider uppercase">
-              O Destino <span class="text-red-500">Entre Nós</span> <small>v2.9</small>
+              O Destino <span class="text-red-500">Entre Nós</span> <small>v3.8</small>
             </h1>
             <span id="live-status-badge" onclick="openFirebaseModal()" title="Conexão em tempo real" class="cursor-pointer inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-950/70 border border-amber-600/50 text-[10px] font-mono font-bold text-amber-300 shrink-0">
               <span id="live-status-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
@@ -132,6 +132,7 @@
       <!-- Abas Horizontais do Hub -->
       <div class="max-w-6xl mx-auto px-3 sm:px-5 flex gap-1.5 overflow-x-auto pb-2.5">
         <button onclick="switchHubTab('equipe')" data-hubtab="equipe" class="hub-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition">Equipe</button>
+        <button onclick="switchHubTab('hack'); renderHack()" data-hubtab="hack" class="hub-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition">Hacking</button>
         <button onclick="switchHubTab('escudo')" data-hubtab="escudo" class="hub-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition">Escudo do Mestre</button>
         <button onclick="switchHubTab('inimigos')" data-hubtab="inimigos" class="hub-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition">Inimigos &amp; NPCs</button>
         <button onclick="switchHubTab('log')" data-hubtab="log" class="hub-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition">Log Ao Vivo</button>
@@ -143,6 +144,7 @@
 
     <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-5 py-4 pb-12 space-y-4">
       <!-- HUB 1: EQUIPE -->
+      <section id="hub-tab-hack" class="hub-pane hidden space-y-2"></section>
       <section id="hub-tab-equipe" class="hub-pane space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -246,6 +248,7 @@
   </div>
 
   <!-- ==================== TELA 2: FICHA DO PERSONAGEM (MOBILE-FIRST) ==================== -->
+  <button id="hk-alert" onclick="hkOpen(this.dataset.id)" class="btn on hidden" style="position:fixed;right:12px;bottom:90px;z-index:45">⚠ Invasão pendente</button>
   <div id="screen-sheet" class="hidden min-h-screen flex-col">
     <!-- Barra Superior Fixa -->
     <header class="fixed top-0 inset-x-0 z-40 bg-[#07080a]/95 backdrop-blur-md border-b border-[#242936] safe-top">
@@ -820,7 +823,12 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       document.getElementById('hub-veh-grid').innerHTML = Object.entries(VEH).map(([id, v]) => `<button onclick="openVeh('${id}')" class="text-left bg-[#111318] border border-[#242936] rounded-2xl overflow-hidden"><img src="${VIMG[id][0]}" alt="" class="w-full h-44 object-contain bg-[#07080a]"><div class="p-3"><b class="text-white uppercase">${esc(v.nome)}</b><p class="text-xs text-zinc-400">${esc(v.tipo)}</p><p class="text-xs font-mono text-zinc-300">SDP ${v.hp}/${v.hpMax} • SP ${v.sp} • ${v.mods.filter(m => m.on).length} módulos</p></div></button>`).join('');
     }
     let vTab = 'Principal';
-    const vMove = (id, v) => (v.move ?? (+/MOVE (\d+)/.exec(v.stats || '')?.[1] || (id === 'offroad' ? 10 : 6))) + (v.mods || []).reduce((t, m) => t + (m.on ? ITEMS.find(x => x.n === m.n)?.mv || 0 : 0), 0);
+    const vMove = (id, v) => (v.move ?? (+/MOVE (\d+)/.exec(v.stats || '')?.[1] || (id === 'offroad' ? 10 : 6))) + (v.mods || []).reduce((t, m) => t + (m.on ? ITEMS.find(x => x.n === m.n)?.mv || 0 : 0), 0) - vCount(v, /Placas de Blindagem/);
+    const vCount = (v, re) => (v.mods || []).filter(m => m.on && re.test(m.n)).length;
+    function vBonus(v) {
+      const sp = Math.min(4, 2 * vCount(v, /Placas de Blindagem/)), hp = 15 * vCount(v, /Reforço Estrutural/);
+      v.sp = Math.max(0, v.sp + sp - (v.bSp || 0)); if (v.spMax != null) v.spMax += sp - (v.bSp || 0); v.hpMax += hp - (v.bHp || 0); v.hp = Math.max(0, Math.min(v.hpMax, v.hp + hp - (v.bHp || 0))); v.bSp = sp; v.bHp = hp;
+    }
     const vGet = id => VEH[id] || (id.startsWith('f:') ? foe(id.slice(2))?.veh : null);
     const modCost = m => /cápsula/i.test(m.n) ? 4 : /canhão|20mm/i.test(m.n) ? 8 : /metralhadora|torreta|lança|míssil|hmg/i.test(m.n) ? 5 : 3;
     const vUsed = v => v.mods.reduce((t, m) => t + (m.on ? modCost(m) : 0), 0);
@@ -848,7 +856,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
     }
     function setGunner(id, c) { vGunner = c; vLast = ''; openVeh(id); }
     function gunResult(id, text) { vLast = text; showToast('Arma do veículo', text); const y = document.getElementById('modal-body').scrollTop; openVeh(id); document.getElementById('modal-body').scrollTop = y; }
-    function gunAttack(id, i, base) { const d = randD(10); gunResult(id, `${vGet(id).mods[i].n}: ataque ${base + d} (${base} + d10 ${d})`); }
+    function gunAttack(id, i, base) { if (!vehAmmo(id, i)) return; const d = randD(10); gunResult(id, `${vGet(id).mods[i].n}: ataque ${base + d} (${base} + d10 ${d})`); }
     function gunDamage(id, i, dmg) {
       const r = Array.from({ length: parseInt(dmg) }, () => randD(6)), crit = r.filter(n => n === 6).length >= 2;
       gunResult(id, `${vGet(id).mods[i].n}: dano ${r.reduce((a, b) => a + b, 0)} [${r.join(', ')}]${crit ? ' • CRÍTICO (+5)' : ''}`);
@@ -863,7 +871,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       const vaults = Object.keys(VEH).map(id => ['v:' + id, `Cofre ${VEH[id].nome} (${VEH[id].cofre || 0} eb)`]);
       const people = ids => ids.map(i => ['c:' + i, `${charsMap[i].name} (${charsMap[i].eb} eb)`]);
       const outside = [...SHOPS, ...npcs()].map(n => ['n:' + n, 'Loja/NPC: ' + n]);
-      openModal('Transferir dinheiro', `<label class="text-xs">De${tSel('tm-from', [...people(charIds().filter(canEditChar)), ...(currentRole === 'gm' ? [...vaults, ...outside] : [])])}</label><label class="text-xs">Para${tSel('tm-to', currentRole === 'gm' ? [...vaults, ...people(charIds()), ...outside] : people(charIds()))}</label><input id="tm-val" type="number" min="1" placeholder="Valor em eb" ${tCls}><div class="flex gap-1 my-1">${[1, 5, 10, 50, 100].map(n => `<button class="btn flex-1" onclick="const e=document.getElementById('tm-val'); e.value=(+e.value||0)+${n}">+${n}</button>`).join('')}</div><input id="tm-why" placeholder="Motivo" ${tCls}>`, '<button class="btn on" onclick="doMoneyHub()">Transferir</button>');
+      openModal('Transferir dinheiro', `<label class="text-xs">De${tSel('tm-from', [...people(charIds().filter(canEditChar)), ...(currentRole === 'gm' ? [...vaults, ...outside] : [])])}</label><label class="text-xs">Para${tSel('tm-to', [...vaults, ...people(charIds()), ...outside])}</label><input id="tm-val" type="number" min="1" placeholder="Valor em eb" ${tCls}><div class="flex gap-1 my-1">${[1, 5, 10, 50, 100].map(n => `<button class="btn flex-1" onclick="const e=document.getElementById('tm-val'); e.value=(+e.value||0)+${n}">+${n}</button>`).join('')}</div><input id="tm-why" placeholder="Motivo" ${tCls}>`, '<button class="btn on" onclick="doMoneyHub()">Transferir</button>');
     }
     function doMoneyHub() {
       const from = document.getElementById('tm-from').value, to = document.getElementById('tm-to').value;
@@ -871,7 +879,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       const kind = x => x[0], key = x => x.slice(2);
       const label = x => kind(x) === 'c' ? charsMap[key(x)].name : kind(x) === 'v' ? 'Cofre ' + VEH[key(x)].nome : key(x);
       if (!currentRole || !(n > 0) || from === to) { showToast('Transferência inválida', 'Confira o valor e o destino.', true); return; }
-      if (currentRole !== 'gm' && (kind(from) !== 'c' || kind(to) !== 'c' || !canEditChar(key(from)))) return;
+      if (currentRole !== 'gm' && (kind(from) !== 'c' || !canEditChar(key(from)))) return;
       const have = kind(from) === 'c' ? charsMap[key(from)].eb : kind(from) === 'v' ? VEH[key(from)].cofre || 0 : Infinity;
       if (have < n) { showToast('Saldo insuficiente', `Disponível: ${have} eb.`, true); return; }
       const move = (x, v, text) => {
@@ -880,7 +888,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       };
       const a = label(from), b = label(to);
       move(from, -n, `${why} → ${b}`); move(to, n, `${why} ← ${a}`);
-      openMoneyHub(); showToast('Transferido', `${n} eb: ${a} → ${b}`);
+      renderActiveSheet(); openMoneyHub(); showToast('Transferido', `${n} eb: ${a} → ${b}`);
     }
     // item do veículo para personagem ou outro veículo
     function vehSend(id, i) {
@@ -925,23 +933,25 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       if (id === 'warlog' && !v.mods.some(m => /cápsula/i.test(m.n))) v.mods.push({ n: 'Cápsula de Imersão', local: 'Aposento do Elias', on: true, fixed: true });
       const q = `'${id}'`, btn = (f, t) => `<button class="btn" onclick="${f}">${t}</button>`;
       const panel = (t, h) => `<div class="panel mb-2"><div class="head">${t}</div>${h}</div>`;
+      const sig = `${v.bSp}|${v.bHp}`; vBonus(v); if (sig !== `${v.bSp}|${v.bHp}` && currentRole) vehSave(id);
       const free = vCap(id, v) - vUsed(v), weapon = m => m.on && /canhão|metralhadora|torreta|lança|míssil|hmg/i.test(m.n);
       let body = '';
       if (vTab === 'Principal') body = `<div class="flex gap-2 overflow-x-auto mb-2">${(VIMG[id] || []).map(x => `<img src="${x}" alt="" class="h-56 rounded-xl">`).join('')}</div><p class="text-xs mb-2">${esc(v.stats || '')}</p><div class="stats" style="grid-template-columns:repeat(4,1fr)"><div class="tile">SDP<b>${v.hp}/${v.hpMax}</b></div><div class="tile">SP<b>${v.sp}</b></div><div class="tile">ENERGIA<b>${free}</b></div><div class="tile">MOVE<b>${vMove(id, v)}</b></div></div>`
-         + (currentRole !== 'gm' ? panel('Estrutura', `<p class="text-xs">SDP ${v.hp} • SP ${v.sp} • Cofre ${v.cofre || 0} eb (só o Mestre altera)</p>`) : '' `<button class="btn on w-full mb-2" onclick="openMoneyHub()">Transferir dinheiro (cofre, jogadores e lojas)</button>` + panel('Estrutura e cofre', `<input id="veh-val" type="number" placeholder="Valor do cofre" class="w-full bg-[#101317] text-white p-1 mb-1">` + [['hp', 'SDP', 5], ['sp', 'SP', 1], ['cofre', 'Cofre (eb)', 100]].map(([k, t, n]) => `<div class="skill mb-1"><span>${t} <b>${v[k] || 0}</b></span><span class="flex gap-1">${btn(`vehNum(${q},'${k}',-1,${n})`, '−')}${btn(`vehNum(${q},'${k}',1,${n})`, '+')}</span></div>`).join('')));
+         + (currentRole !== 'gm' ? panel('Estrutura', `<p class="text-xs">SDP ${v.hp} • SP ${v.sp} • Cofre ${v.cofre || 0} eb (só o Mestre altera)</p>`) : `<button class="btn on w-full mb-2" onclick="openMoneyHub()">Transferir dinheiro (cofre, jogadores e lojas)</button>` + panel('Estrutura e cofre', `<input id="veh-val" type="number" placeholder="Valor do cofre" class="w-full bg-[#101317] text-white p-1 mb-1">` + [['hp', 'SDP', 5], ['sp', 'SP', 1], ['cofre', 'Cofre (eb)', 100]].map(([k, t, n]) => `<div class="skill mb-1"><span>${t} <b>${v[k] || 0}</b></span><span class="flex gap-1">${btn(`vehNum(${q},'${k}',-1,${n})`, '−')}${btn(`vehNum(${q},'${k}',1,${n})`, '+')}</span></div>`).join('')));
       if (vTab === 'Combate') body = panel('Pilotar (REF + Dirigir + 1d10)', charIds().map(c => `<button class="skill w-full mb-1" onclick="vehDrive('${c}')"><span>${esc(charsMap[c].name)}</span><b>+${charsMap[c].stats.REF + (charsMap[c].skills.find(k => k.id === 'dirigir')?.level || 0)}</b></button>`).join(''))
-        + panel('Dano recebido', `<div class="flex gap-1"><input id="veh-dmg" type="number" class="w-24 bg-[#101317] text-white p-2">${btn(`vehHit(${q})`, 'Aplicar (desconta SP)')}</div>`)
+        + panel('Dano recebido', `<div class="flex gap-1"><input id="veh-dmg" type="number" class="w-24 bg-[#101317] text-white p-2">${btn(`vehHit(${q})`, 'Aplicar (desconta SP)')}</div>${btn(`vehPlaca(${q})`, `Trocar placas (SP ${v.sp}/${v.spMax ?? v.sp})`)}`)
         + panel('Armas instaladas', gunPanel(id, v));
       if (vTab === 'Módulos') body = panel(`Energia livre: ${free} / ${vCap(id, v)}`, v.mods.map((m, i) => `<div class="skill mb-1" style="${m.on ? '' : 'opacity:.6'}"><span><b>${esc(m.local)}</b> • ${esc(m.n)} (${modCost(m)} de energia)<small style="text-transform:none">${esc(modDesc(m.n))}</small></span><span class="flex flex-col gap-1 items-end">${m.fixed ? '<b class="text-xs">FIXA</b>' : `<select class="btn" style="max-width:96px" onchange="vehPlace(${q},${i},this.value)">${m.local === 'A definir' ? '<option selected>A definir</option>' : ''}${placeOptions(v, m.local)}</select>` + btn(`vehMod(${q},${i})`, m.on ? 'Guardar' : 'Instalar') + btn(`vehDel(${q},'mods',${i})`, '✕')}</span></div>`).join('')
         + `<select class="btn w-full mb-1" onchange="setVehPlace(this.value)"><option value="">Local do novo módulo: automático</option>${placeOptions(v, vPlace)}</select><select class="btn w-full" onchange="vehAddMod(${q},this.value)"><option value="">+ Adicionar módulo ou arma...</option>${ITEMS.filter(x => /Veículo|Mecha/.test(x.c)).map(x => `<option value="${esc(x.n)}">${esc(x.n)} (${modCost(x)})</option>`).join('')}</select>`);
-      if (vTab === 'Inventário') body = panel('Inventário e depósito', invHead(id, v) + [...new Set((v.inv || []).map(x => x.cat))].map(c => `<div class="head">${esc(c)}</div>` + v.inv.map((x, i) => x.cat !== c ? '' : `<div class="skill mb-1"><span>${esc(x.n)} <b>×${x.q}</b><small style="text-transform:none">${esc(ITEMS.find(y => y.n === x.n)?.d || '')}</small></span><span class="flex gap-1">${btn(`vehSend(${q},${i})`, 'Enviar')}${btn(`vehQty(${q},${i},-1)`, '−')}${btn(`vehQty(${q},${i},1)`, '+')}${btn(`vehDel(${q},'inv',${i})`, '✕')}</span></div>`).join('')).join('') + invSelect(id) + storeFromChar(id));
+      if (vTab === 'Inventário') body = panel('Inventário e depósito', invHead(id, v) + [...new Set((v.inv || []).map(x => x.cat))].map(c => `<div class="head">${esc(c)}</div>` + v.inv.map((x, i) => x.cat !== c ? '' : `<div class="skill mb-1"><span>${esc(x.n)} <b>×${x.q}${restam(x, x.n)}</b><small style="text-transform:none">${esc(ITEMS.find(y => y.n === x.n)?.d || '')}</small></span><span class="flex gap-1">${btn(`vehUse(${q},${i})`, 'Usar')}${btn(`vehSend(${q},${i})`, 'Enviar')}${btn(`vehQty(${q},${i},-1)`, '−')}${btn(`vehQty(${q},${i},1)`, '+')}${btn(`vehDel(${q},'inv',${i})`, '✕')}</span></div>`).join('')).join('') + invSelect(id) + storeFromChar(id));
       if (vTab === 'Notas') body = panel('História e aposentos', `<textarea class="w-full bg-[#101317] text-white p-2 text-xs" rows="16" onchange="vehHist(${q},this.value)">${esc(v.hist || '')}</textarea>`);
       openModal(esc(v.nome), `<div class="flex flex-wrap gap-1 mb-2">${['Principal', 'Combate', 'Módulos', 'Inventário', 'Notas'].map(t => `<button class="btn flex-1 ${t === vTab ? 'on' : ''}" onclick="openVeh(${q},'${t}')">${t}</button>`).join('')}</div>${body}`, '');
     }
-    const vehHit = id => { const d = Number(document.getElementById('veh-dmg').value) || 0; vehEdit(id, v => { const real = Math.max(0, d - v.sp); if (real) { v.hp = Math.max(0, v.hp - real); v.sp = Math.max(0, v.sp - 1); } showToast(v.nome, real ? `Perdeu ${real} SDP` : 'A blindagem segurou'); }); };
+    const vehHit = id => { const d = Number(document.getElementById('veh-dmg').value) || 0; vehEdit(id, v => { v.spMax = v.spMax ?? v.sp; const real = Math.max(0, d - v.sp); if (real) { v.hp = Math.max(0, v.hp - real); v.sp = Math.max(0, v.sp - 1); } showToast(v.nome, real ? `Perdeu ${real} SDP` : 'A blindagem segurou'); }); };
     function vehDrive(cid) { const c = charsMap[cid], t = c.stats.REF + (c.skills.find(k => k.id === 'dirigir')?.level || 0), d = randD(10); showToast(`${c.name} pilota: ${t + d}`, `${t} + d10 (${d})`); }
     Object.assign(window, { openVeh, vehHit, vehDrive });
     function vehSave(id) {
+      if (vGet(id)) vBonus(vGet(id));
       if (id.startsWith('f:')) { const f = foe(id.slice(2)); Object.assign(f, { cur: f.veh.hp, sp: f.veh.sp }); saveFoes(); return; }
       try { localStorage.setItem(VKEY, JSON.stringify(VEH)); } catch {}
       if (firebaseReady && auth?.currentUser) setDoc(doc(db, ...dataPath('campaign_meta'), 'vehicles'), VEH).catch(e => console.error('Erro veículos:', e));
@@ -1153,6 +1163,10 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       onSnapshot(doc(db, ...dataPath('campaign_meta'), 'vehicles'), snap => {
         if (snap.exists()) { Object.assign(VEH, snap.data()); try { localStorage.setItem(VKEY, JSON.stringify(VEH)); } catch {} renderVeh(); }
       }, err => console.error('Veículos:', err));
+
+      onSnapshot(doc(db, ...dataPath('campaign_meta'), 'hack'), snap => {
+        if (snap.exists()) { HACK = snap.data().list || []; try { localStorage.setItem(HKEY, JSON.stringify(HACK)); } catch {} renderHack(); }
+      }, err => console.error('Hack:', err));
 
       onSnapshot(collection(db, ...dataPath('characters')), snap => {
         if (!snap.empty) {
@@ -1380,6 +1394,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
     // =========================================================================
     function rollCyberSkill(charId, title, baseVal, extraBonus = 0, extraNote = '') {
       if (!spendAmmo(charId, String(title))) return;
+      baseVal += itemSkill(charsMap[charId], String(title));
       { const extra = malorian(charsMap[charId], String(title)); if (extra === null) return; baseVal += extra; }
       const c = charsMap[charId];
       if (!c) return;
@@ -2256,7 +2271,22 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
     const SKILL_CATS = {"Percepção": ["concentracao", "ocultar", "leitura", "percepcao", "rastrear"], "Corpo": ["atletismo", "contorcionismo", "danca", "resistencia", "resistir", "furtividade"], "Condução": ["dirigir", "pilotar_ar", "pilotar_mar", "cavalgar"], "Educação": ["contabilidade", "animais", "burocracia", "negocios", "composicao", "criminologia", "criptografia", "deducao", "educacao", "jogo", "idioma", "giria", "pesquisa", "local", "ciencia", "tatica", "sobrevivencia"], "Luta": ["briga", "evasao", "artes_marciais", "armas_brancas"], "Performance": ["atuacao", "instrumento"], "Armas à Distância": ["arqueria", "fogo_auto", "armas_curtas", "armas_pesadas", "armas_ombro"], "Social": ["suborno", "conversacao", "percepcao_humana", "intimidacao", "persuasao", "aparencia_p", "manha", "comercio", "estilo"], "Técnica": ["tec_aereo", "tec_basica", "cibertech", "demolicao", "eletronica", "primeiros_socorros", "falsificacao", "tec_veiculos", "arte", "paramedico", "foto", "fechadura", "bolsos", "tec_naval", "tec_armas"]};
     const STAT_NAMES = { INT: 'Inteligência', REF: 'Reflexos', DEX: 'Destreza', TECH: 'Técnica', COOL: 'Frieza', WILL: 'Vontade', LUCK: 'Sorte', MOVE: 'Movimento', BODY: 'Corpo', EMP: 'Empatia' };
     let editStats = false, editSkills = false, skillTab = 'Percepção';
-    const statVal = (c, k) => (k === 'EMP' ? getEffectiveEmp(c) : k === 'LUCK' ? c.luckCur : c.stats[k]) + (c.mods?.[k] || 0) + (c.autoPen && ['REF','DEX','MOVE'].includes(k) ? (c.armor?.penalty || 0) : 0);
+    const worn = (c, re) => (c.inventory || []).some(x => x.equipped && re.test(x.base || x.name));
+    const itemStat = (c, k) => (c.inventory || []).reduce((t, it) => { if (!it.equipped) return t; const x = ITEMS.find(y => y.n === (it.base || it.name)); const m = x?.c.startsWith('Droga') && new RegExp('\\+(\\d+) ' + k + '\\b').exec(x.e || ''); return t + (m ? +m[1] : 0); }, 0);
+    function itemSkill(c, title) {
+      if (!c) return 0;
+      if (title.startsWith('Ataque: ')) return worn(c, /smartgun/i) && (c.cyberware || []).some(y => /plug|subdermal/i.test(y.name)) ? 1 : 0;
+      return (worn(c, /medscanner/i) && /primeiros socorros|param[ée]dico/i.test(title) ? 2 : 0) + (worn(c, /techscanner/i) && /t[ée]cnic|tecnologia|eletr[ôo]nica|armeiro|mec[âa]nica|cibertec/i.test(title) ? 2 : 0) + (worn(c, /^agente?$/i) && /pesquisa|estilo/i.test(title) ? 2 : 0);
+    }
+    function wearArmor(c, it, on) {
+      const x = ITEMS.find(y => y.n === (it.base || it.name)); if (!x?.sp || x.c !== 'Armadura') return;
+      if (on) { it.prevArmor = { ...c.armor }; it.prevAuto = !!c.autoPen; c.armor = { ...c.armor, body: x.sp, bodyMax: x.sp, head: x.sp, headMax: x.sp, name: x.n, penalty: -Math.abs(x.pen || 0) }; c.autoPen = true; }
+      else if (it.prevArmor && c.armor?.name === x.n) { c.armor = it.prevArmor; c.autoPen = it.prevAuto; delete it.prevArmor; }
+    }
+    const gear = c => [...(c.cyberware || []).map(x => x.name), ...(c.inventory || []).filter(x => x.equipped).map(x => x.base || x.name)];
+    const frameBody = c => Math.max(0, ...gear(c).map(n => /linear frame/i.test(n) ? ({ sigma: 12, beta: 14 }[/sigma|beta/i.exec(n)?.[0].toLowerCase()] || 0) : 0));
+    const gasImmune = c => gear(c).some(n => /m[áa]scara (de|anti).?g[áa]s|gas mask|filtros? nasa|nasal filter/i.test(n));
+    const statVal = (c, k) => (k === 'BODY' ? Math.max(0, frameBody(c) - c.stats.BODY) : 0) + itemStat(c, k) + (k === 'EMP' ? getEffectiveEmp(c) : k === 'LUCK' ? c.luckCur : c.stats[k]) + (c.mods?.[k] || 0) + (c.autoPen && ['REF','DEX','MOVE'].includes(k) ? (c.armor?.penalty || 0) : 0);
     function rerender() { renderActiveSheet(); }
     function setVal(kind, key, v) {
       const c = getActiveChar(); if (!c || !canEditChar(c.id)) return;
@@ -2280,7 +2310,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
         if (editStats && editable) return `<div class="tile">${k}<small>Base</small>${inp('base', k, c.stats[k])}<small>Mod</small>${inp('mod', k, c.mods?.[k] || 0)}</div>`;
         return `<button class="tile" onclick="rollCyberSkill('${c.id}','Teste de ${k}',${statVal(c, k)})">${k}<b>${statVal(c, k)} <i>(${c.mods?.[k] || 0})</i></b><small>${k === 'LUCK' || k === 'EMP' ? 'Máx: ' + c.stats[k] : STAT_NAMES[k]}</small></button>`;
       };
-      const list = (key, title) => `<div class="panel"><div class="head">${title}</div>${(c[key] || []).map((t, i) => `<div class="skill mb-1">${esc(t)}${editable ? `<button class="btn" onclick="listDel('${key}',${i})">✕</button>` : ''}</div>`).join('') || '<div class="text-xs text-zinc-400 pb-1">Nada registrado.</div>'}
+      const list = (key, title) => `<div class="panel"><div class="head">${title}</div>${(c[key] || []).map((t, i) => `<div class="skill mb-1">${esc(t)}${editable && key === 'injuries' && !(c.injDmg || []).includes(t) ? `<button class="btn" onclick="injDamage(${i})">Aplicar -5 HP</button>` : ''}${editable ? `<button class="btn" onclick="listDel('${key}',${i})">✕</button>` : ''}</div>`).join('') || '<div class="text-xs text-zinc-400 pb-1">Nada registrado.</div>'}
         ${editable ? `<div class="flex gap-1"><input id="add-${key}" class="flex-1 min-w-0 bg-[#101317] text-white px-2 text-xs"><button class="btn" onclick="listAdd('${key}')">+ Adicionar</button></div>` : ''}</div>`;
       return `<div class="flex gap-2 mb-2"><button class="btn bar flex-1" onclick="rollCyberSkill('${c.id}','Iniciativa',${statVal(c, 'REF') + initBonus(c)})">INICIATIVA ${statVal(c, 'REF') + initBonus(c)} + 1d10</button>${has(c, /sandevistan/i) && editable ? `<button class="btn ${c.sandyOn ? 'on' : ''}" onclick="setText('sandyOn', ${!c.sandyOn}); rerender()">Sandevistan ${c.sandyOn ? 'ativo' : 'ativar'}</button>` : ''}<div class="btn bar flex-1 text-center">PV: ${c.hp.cur} / ${c.hp.max}</div></div>
       ${foeExtra(c)}${omniPanel(c)}<button class="btn w-full mb-2" onclick="openFullSheet()">FICHA COMPLETA</button>
@@ -2290,6 +2320,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
           <div class="tile">TESTE DE MORTE<b>${c.stats.BODY}</b>Penalidade ${editable ? inp('char', 'dsPen', c.dsPen || 0) : c.dsPen || 0}</div>
           <div class="tile">FERIMENTO GRAVE<b>${getSeriouslyWoundedThreshold(c)}</b></div>
           ${isOmni(c) ? `<div class="tile">UNIDADE DE ENERGIA<b>${energyCap(c) - energyUsed(c)}</b><small>livre de ${energyCap(c)}</small></div>` : `<div class="tile">HUMANIDADE<b>${c.hum.cur}</b><small>Máx: ${c.hum.max}</small></div>`}
+          ${gasImmune(c) ? '<div class="tile">GASES<b>IMUNE</b><small>máscara/filtro</small></div>' : ''}
           <div class="tile">PONTOS DE MELHORIA<b>${editable ? inp('char', 'ip', c.ip || 0) : c.ip || 0}</b></div>
         </div></div>
       <div class="panel"><div class="head">Papel</div><div class="skill">${esc(c.role || '')} • nível ${c.roleRank}</div></div>
@@ -2319,6 +2350,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       });
 
       paintPreserveFocus('view-pericias', `
+        ${loadoutPanel(c)}
         <div class="flex gap-2">
           <input id="skill-search" type="text" value="${esc(skillSearchQuery)}" oninput="skillSearchQuery=this.value; renderSheetPericias(getActiveChar(), canEditChar(activeCharId))" placeholder="Buscar perícia..." class="flex-1 bg-[#111318] border border-[#242936] rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-red-500 outline-none" />
           <button onclick="skillFilterMain=!skillFilterMain; renderSheetPericias(getActiveChar(), canEditChar(activeCharId))" class="px-3.5 py-2.5 rounded-xl border text-xs font-bold shrink-0 ${skillFilterMain ? 'bg-red-950/60 border-red-600/60 text-red-200' : 'bg-[#111318] border-[#242936] text-zinc-300'}">
@@ -2353,6 +2385,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       const recent = campaignLogs.filter(l => l.type !== 'transfer').slice(0, 6);
 
       document.getElementById('view-combate').innerHTML = `
+        ${armorPanel(c, editable)}
         <!-- Rolador Livre -->
         <div class="bg-[#111318] border border-[#242936] rounded-2xl p-3.5 space-y-2.5">
           <div class="flex gap-2">
@@ -2386,7 +2419,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
                     <div class="font-display font-bold text-sm text-white">${esc(w.name)}</div>
                     <div class="text-[11px] font-mono text-zinc-400">ROF ${w.rof} • Munição: ${esc(w.ammo)} ${w.notes ? '• ' + esc(w.notes) : ''}</div>
                   </div>
-                  ${editable ? `${magOf(w) ? `<button onclick="reloadWeapon(${idx})" class="btn">Recarregar</button>` : ''}<button onclick="deleteWeapon(${idx})" class="text-xs text-red-400">Remover</button>` : ''}
+                  ${editable ? `${magOf(w) ? `<button onclick="reloadWeapon(${idx})" class="btn">Recarregar</button>` : ''}<button onclick="stowWeapon(${idx})" class="btn">Guardar</button><button onclick="deleteWeapon(${idx})" class="text-xs text-red-400">Remover</button>` : ''}
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                   <button onclick="rollCyberSkill('${c.id}', 'Ataque: ${jsq(w.name)}', ${atkBase + (w.bonus || 0)})" class="py-2 rounded-xl bg-cyan-950/60 border border-cyan-600/50 text-cyan-300 text-xs font-mono font-bold">🎯 Atacar (+${atkBase + (w.bonus || 0)})</button>
@@ -2432,8 +2465,8 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       const veh = c.vehicle ? `<tr><td>${esc(c.vehicle.name)}</td><td>${c.vehicle.hp}/${c.vehicle.hpMax}</td><td>${c.vehicle.sp}</td></tr>` : '';
       document.getElementById('view-gear').innerHTML = `
         ${bagPanel(c)}<div class="panel"><div class="head">Equipamento ${currentRole === 'gm' ? '<span class="flex gap-1"><button class="btn" onclick="openGearCatalogModal()">+ Catálogo</button><button class="btn" onclick="openNewItemModal()">+ Item</button></span>' : ''}</div>
-          ${(c.inventory || []).map((it, i) => `<div class="skill mb-1" style="display:block">${esc(it.name)} ${it.equipped ? '• EQUIPADO' : ''}<small>${esc(it.desc || it.cat || '')}</small>${editable ? `<div class="flex gap-1 mt-1"><button class="btn" onclick="toggleEquipItem(${i})">${it.equipped ? 'Desequipar' : 'Equipar'}</button><button class="btn" onclick="openTransferModal(${i})">Transferir</button><button class="btn" onclick="deleteInvItem(${i})">Remover</button></div>` : ''}</div>`).join('') || '<div class="text-xs text-zinc-400">Mochila vazia.</div>'}</div>
-        <div class="panel"><div class="head">Dinheiro: ${c.eb} eb ${editable ? '<button class="btn" onclick="openMoneyModal()">Movimentar</button>' : ''}${currentRole === 'gm' ? '<button class="btn" onclick="openMoneyHub()">Cofre e lojas</button>' : ''}</div>
+          ${(c.inventory || []).map((it, i) => `<div class="skill mb-1" style="display:block">${esc(it.name)}${restam(it, nameOf(it))} ${it.equipped ? '• EQUIPADO' : ''}<small>${esc(it.desc || it.cat || '')}</small>${editable ? `<div class="flex gap-1 mt-1"><button class="btn on" onclick="${usoDe(it) ? 'useItem' : 'consumeItem'}(${i})">Usar</button><button class="btn" onclick="toggleEquipItem(${i})">${it.equipped ? 'Desequipar' : 'Equipar'}</button><button class="btn" onclick="openTransferModal(${i})">Transferir</button><button class="btn" onclick="deleteInvItem(${i})">Remover</button></div>` : ''}</div>`).join('') || '<div class="text-xs text-zinc-400">Mochila vazia.</div>'}</div>
+        <div class="panel"><div class="head">Dinheiro: ${c.eb} eb ${editable ? '<button class="btn" onclick="openMoneyModal()">Movimentar</button>' : ''}${editable ? `<button class="btn" onclick="openMoneyHub()">${currentRole === 'gm' ? 'Cofre e lojas' : 'Pagar loja / veículo'}</button>` : ''}</div>
           ${(c.ledger || []).slice(0, 8).map(l => `<div class="flex justify-between text-xs"><span>${esc(l.why)}</span><b>${l.v > 0 ? '+' : ''}${l.v}</b></div>`).join('')}
           ${txt('lifestyle', 'Estilo de vida')}</div>
         ${supPanel(c, editable)}`;
@@ -2580,6 +2613,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
     }
     window.openFoeCreator = openFoeCreator;
     function renderEnemiesTab() {
+      setTimeout(fxResumo);
       const el = document.getElementById('hub-tab-inimigos'); if (!el) return;
       if (currentRole !== 'gm') { el.innerHTML = '<div class="panel">Área exclusiva do Mestre.</div>'; return; }
       if (el.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -2787,6 +2821,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       return `<div class="flex justify-between items-center gap-2"><button class="btn" onclick="closeFoe()">← Voltar</button><div class="text-right"><b>${esc(f.name)}</b><div class="text-[10px] text-zinc-400">Robô autônomo • ${esc(f.cat)}${hurt ? ' • DANIFICADO' : ''}</div></div></div>
         <div class="stats" style="grid-template-columns:repeat(2,1fr)">${tile('PV', `${f.cur}/${f.pv}`)}${tile('SP', f.sp)}</div>
         <div class="flex gap-1"><input id="dmg-${f.id}" type="number" placeholder="Dano" class="w-20 bg-[#101317] text-white p-2"><button class="btn flex-1" onclick="hitFoe('${f.id}')">Aplicar dano</button></div>
+        ${fxPanel(f.id)}
         <div class="flex gap-1">${['Principal', 'Combate', 'Peças', 'Notas'].map(t => `<button class="btn flex-1 ${t === tab ? 'on' : ''}" onclick="setFoeTab('${t}')">${t}</button>`).join('')}</div>
         ${body}
         <div class="flex flex-wrap gap-1"><button class="btn" onclick="moveFoe('${f.id}')">${isNpc(f) ? 'Mover para Inimigos' : 'Mover para NPCs'}</button><button class="btn" onclick="copyFoe('${f.id}')">Duplicar</button><button class="btn" onclick="delFoe('${f.id}')">Excluir</button></div>`;
@@ -2811,6 +2846,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       return `<div class="flex justify-between items-center gap-2"><button class="btn" onclick="closeFoe()">← Voltar</button><div class="text-right"><b>${esc(f.name)}</b><div class="text-[10px] text-zinc-400">${esc(f.cat)} • ${isNpc(f) ? 'NPC do Mestre' : 'Inimigo'}</div></div></div>
         <div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="tile">PV<b>${f.cur}/${f.pv}</b></div><div class="tile">SP<b>${f.sp}</b></div></div>
         <div class="flex gap-1"><input id="dmg-${f.id}" type="number" placeholder="Dano" class="w-20 bg-[#101317] text-white p-2"><button class="btn flex-1" onclick="hitFoe('${f.id}')">Aplicar dano</button></div>
+        ${fxPanel(f.id)}
         <div class="flex flex-wrap gap-1">${['Principal', 'Perícias', 'Combate', 'Cyberware', 'Notas'].map(t => `<button class="btn flex-1 ${t === foeTab ? 'on' : ''}" onclick="setFoeTab('${t}')">${t}</button>`).join('')}</div>
         ${body}
         <div class="flex flex-wrap gap-1"><button class="btn" onclick="moveFoe('${f.id}')">${isNpc(f) ? 'Mover para Inimigos' : 'Mover para NPCs'}</button><button class="btn" onclick="copyFoe('${f.id}')">Duplicar</button><button class="btn" onclick="delFoe('${f.id}')">Excluir</button></div>`;
@@ -2844,7 +2880,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
     Object.defineProperty(window, 'foeCat', { get: () => foeCat, set: v => { foeCat = v; } });
     function sheetGear(c) {
       const a = c.armor || {};
-      return `<table class="sheet"><tr><th>Armadura</th><th>SP</th><th>Pen.</th></tr><tr><td>Cabeça</td><td>${a.head ?? '-'}</td><td>${a.penalty || 0}</td></tr><tr><td>Corpo • ${esc(a.name || '')}</td><td>${a.body ?? '-'}</td><td>${a.penalty || 0}</td></tr><tr><td>Escudo</td><td>${a.shield || '-'}</td><td>0</td></tr></table>
+      return `${worn(c, /m[áa]scara.*g[áa]s|gas mask/i) ? '<div class="panel"><div class="head">Imunidades</div>☣ Imune a gases tóxicos (máscara equipada)</div>' : ''}<table class="sheet"><tr><th>Armadura</th><th>SP</th><th>Pen.</th></tr><tr><td>Cabeça</td><td>${a.head ?? '-'}</td><td>${a.penalty || 0}</td></tr><tr><td>Corpo • ${esc(a.name || '')}</td><td>${a.body ?? '-'}</td><td>${a.penalty || 0}</td></tr><tr><td>Escudo</td><td>${a.shield || '-'}</td><td>0</td></tr></table>
       <table class="sheet"><tr><th>Arma</th><th>Dano</th></tr>${(c.weapons || []).map(w => `<tr><td>${esc(w.name)}</td><td>${esc(w.dmg)}</td></tr>`).join('')}</table>`;
     }
     function renderSheetDossie(c, editable) {
@@ -3021,13 +3057,13 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
         (c.weapons = c.weapons || []).push({ id: uid, name: x.n, dmg: x.dm, rof: x.rof || 1, skill: SKILL_MAP[x.sk] || 'armas_curtas', ammo: x.mag ? `${x.mag}/${x.mag}` : '—', bonus: x.b || 0, notes: [x.d, x.e].filter(Boolean).join(' ') });
       } else {
         (c.inventory = c.inventory || []).push({ id: uid, name: x.n, cat: x.c, equipped: false, desc: [itemInfo(x), x.d, x.e].filter(Boolean).join(' • ') });
-        if (x.c === 'Armadura' && x.sp > (c.armor?.body || 0)) { c.armor = { body: x.sp, bodyMax: x.sp, head: x.sp, headMax: x.sp, name: x.n, penalty: -Math.abs(x.pen || 0) }; c.autoPen = true; }
+        if (x.c === 'Armadura' && x.sp > (c.armor?.body || 0)) { const it = c.inventory[c.inventory.length - 1]; it.equipped = true; wearArmor(c, it, true); }
       }
     }
     let storeCat = 'Arma de fogo/distância', storeQuery = '';
     function storeList() {
       const q = storeQuery.toLowerCase();
-      return ITEMS.map((x, i) => [x, i]).filter(([x]) => q ? x.n.toLowerCase().includes(q) : x.c === storeCat).map(([x, i]) => `<div class="skill mb-1"><span>${esc(x.n)} <b>${x.p} eb</b><small>${esc(itemInfo(x))}</small><span class="block text-[11px]">${esc(x.d || '')} ${esc(x.e || '')}</span></span><button class="btn on" onclick="buyItem(${i})">${currentRole === 'gm' ? 'Dar' : 'Comprar'}</button></div>`).join('') || '<p class="text-xs">Nada encontrado.</p>';
+      return ITEMS.map((x, i) => [x, i]).filter(([x]) => q ? x.n.toLowerCase().includes(q) : x.c === storeCat).map(([x, i]) => `<div class="skill mb-1"><span>${esc(x.n)} <b>${x.p} eb</b><small>${esc(itemInfo(x))}</small><span class="block text-[11px]">${esc(x.d || '')} ${esc(x.e || '')}</span></span><span class="flex gap-1"><button class="btn on" onclick="buyItem(${i}, true)">Vender</button><button class="btn" onclick="buyItem(${i})">Dar</button></span></div>`).join('') || '<p class="text-xs">Nada encontrado.</p>';
     }
     function openStore() {
       if (currentRole !== 'gm') { showToast('Só o Mestre', 'Lojas são controladas pelo Mestre.', true); return; }
@@ -3035,7 +3071,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
     }
     function storeSearch(v) { storeQuery = v; document.getElementById('store-list').innerHTML = storeList(); }
     function storeSetCat(v) { storeCat = v; storeSearch(''); }
-    function buyItem(i) {
+    function buyItem(i, charge) {
       const c = getActiveChar(), x = ITEMS[i]; if (!c || !x || currentRole !== 'gm') return;
       if (currentRole !== 'gm' && x.p >= 10000 && !charIds().some(id => charsMap[id].role === 'Fixer' && charsMap[id].roleRank >= 9)) { showToast('Mercado negro', 'Exige um Fixer com Operador 9 ou mais.', true); return; }
       if (x.c.startsWith('Cyberware')) {
@@ -3043,7 +3079,8 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
         if (why) { showToast('Não instalado', why, true); return; }
       }
       if (!x.c.startsWith('Cyberware') && !(x.dm && x.sk && /Arma|Corpo/.test(x.c))) { const why = bagFull(c, x.n); if (why) { showToast('Depósito cheio', why, true); return; } }
-      if (!pay(c, x.p, x.n)) return;
+      if (charge && c.eb < x.p) { showToast('Saldo insuficiente', `${c.name} tem ${c.eb} eb.`, true); return; }
+      if (charge) money(c, -x.p, x.n);
       giveItem(c, x); persistChar(c.id, true); renderActiveSheet(); showToast('Adicionado', x.n);
     }
 
@@ -3053,7 +3090,10 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
     const ammoType = w => /escopeta|shotgun/i.test(w.name) ? AMMO[2] : /smg|fuzil|rifle|submetra/i.test(w.name + ' ' + w.skill) ? AMMO[1] : /pistola|malorian|revolver|revólver/i.test(w.name) || w.skill === 'armas_curtas' ? AMMO[0] : AMMO[3];
     const magOf = w => { const m = /^\s*(\d+)(?:\s*\/\s*(\d+))?/.exec(w.ammo || ''); return m && { cur: +m[1], max: +(m[2] || m[1]) }; };
     function ensureSup() {
-      const v = VEH.warlog; v.inv = v.inv || []; if (v.supV) return;
+      const v = VEH.warlog; v.inv = v.inv || [];
+      if (!v.supPlaca) { if (!v.inv.some(x => x.n === PLACA_DEP)) v.inv.push({ cat: 'Equipamento', n: PLACA_DEP, q: 10 }); v.supPlaca = 1; }
+      if (!v.supCura) { EXTRAS.forEach(([cat, n]) => { if (!v.inv.some(x => x.n === n)) v.inv.push({ cat, n, q: 6 }); }); v.supCura = 1; }
+      if (v.supV) return;
       SUP.forEach((n, i) => { if (!v.inv.some(x => x.n === n)) v.inv.push({ cat: i ? 'Munição' : 'Equipamento', n, q: i ? 10 : 6 }); });
       v.supV = 1;
     }
@@ -3074,6 +3114,9 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       const c = getActiveChar(), w = c?.weapons?.[i], m = w && magOf(w); if (!m || !canEditChar(c.id)) return;
       const n = ammoType(w), k = (c.inventory || []).findIndex(x => nameOf(x) === n);
       if (m.cur >= m.max) { showToast('Já carregada', w.name); return; }
+      const serve = x => { const t = nameOf(x); return /^muni[çc]/i.test(t) && !/20 ?mm|\.50/.test(t) && (!/pistola/i.test(t) || n === AMMO[0]) && (!/fuzil/i.test(t) || n === AMMO[1]); };
+      const inv = c.inventory || [], eq = inv.findIndex(x => x.equipped && serve(x)), box = k >= 0 ? -1 : eq >= 0 ? eq : inv.findIndex(serve);
+      if (box >= 0) { const got = gastarChar(c, box, m.max - m.cur); w.ammo = `${m.cur + got}/${m.max}`; persistChar(c.id, true); renderActiveSheet(); showToast('Recarregada', `${w.name}: +${got} tiros`); return; }
       if (k < 0) { showToast('Sem carregador', `Falta: ${n}. Pegue no Warlog, saqueie corpos ou procure uma loja.`, true); return; }
       const it = c.inventory[k]; if (qtyOf(it) > 1) setQty(it, qtyOf(it) - 1); else c.inventory.splice(k, 1);
       w.ammo = `${m.max}/${m.max}`; persistChar(c.id, true); renderActiveSheet(); showToast('Recarregada', w.name);
@@ -3088,19 +3131,344 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
     }
     function supPanel(c, editable) {
       ensureSup();
-      const rows = VEH.warlog.inv.map((x, i) => `<div class="skill mb-1"><span>${esc(x.n)} <b>×${x.q}</b><small>${esc(x.cat)}</small></span>${editable && x.q > 0 ? `<button class="btn" onclick="takeSup(${i})">Pegar 1</button>` : ''}</div>`).join('');
-      const gm = currentRole === 'gm' ? `<div class="panel"><div class="head">Saque / loja (Mestre)</div>${SUP.map(n => `<button class="btn" onclick="giveMag('${n}')">+ ${n}</button>`).join(' ')}</div>` : '';
-      return `${gm}<details class="panel"><summary class="head">Depósito do Warlog (base)</summary>${rows}</details>`;
+      const inv = VEH.warlog.inv;
+      const rows = [...new Set(inv.map(x => x.cat || 'Outros'))].map(k => `<div class="head">${esc(k)}</div>` + inv.map((x, i) => (x.cat || 'Outros') !== k ? '' : `<div class="skill mb-1"><span>${esc(x.n)} <b>×${x.q}</b></span>${editable && x.q > 0 ? `<button class="btn" onclick="takeSup(${i})">Pegar 1</button>` : ''}</div>`).join('')).join('');
+      const gm = currentRole === 'gm' ? `<div class="panel"><div class="head">Saque / loja (Mestre)</div>${[...SUP, ...EXTRAS.map(x => x[1])].map(n => `<button class="btn" onclick="giveMag('${n}')">+ ${n}</button>`).join(' ')}</div>` : '';
+      return `${gm}<details class="panel" open><summary class="head">Depósito do Warlog (base)</summary>${rows}</details>`;
     }
-    Object.assign(window, { takeSup, giveMag, reloadWeapon });
+    function injDamage(i) {
+      const c = getActiveChar(), t = c?.injuries?.[i]; if (!t || !canEditChar(c.id)) return;
+      c.hp.cur = Math.max(0, c.hp.cur - 5); (c.injDmg = c.injDmg || []).push(t); persistChar(c.id, true); renderActiveSheet();
+    }
+
+    // Cura, reparo e consumo de itens (regras da mesa)
+    const USOS = [
+      { re: /primeiros socorros|medkit|kit m[ée]dico/i, alvo: 'vivo', dv: 13, dado: 2 },
+      { re: /speedheal|f[áa]rmaco/i, alvo: 'vivo', dv: 0 },
+      { re: /kit de reparo|servomotor/i, alvo: 'maquina', dv: 13, dado: 2 },
+      { re: /pe[çc]as de reposi/i, alvo: 'veiculo', dv: 15, dado: 4 }
+    ];
+    const usoDe = it => USOS.find(u => u.re.test(it.base || it.name));
+    const PLACA_DEP = 'Placa balística';
+    const EXTRAS = [['Equipamento', 'Kit de primeiros socorros'], ['Equipamento', 'Speedheal (fármaco)'], ['Peças', 'Kit de reparo'], ['Peças', 'Peças de reposição'], ['Equipamento', PLACA_DEP]];
+    function alvos(u) {
+      const omni = c => isOmni(c);
+      const chars = charIds().filter(id => u.alvo === 'vivo' ? !omni(charsMap[id]) : u.alvo === 'maquina' && omni(charsMap[id])).map(id => ['c:' + id, charsMap[id]]).map(([k, c]) => [k, `${c.name} (${c.hp.cur}/${c.hp.max} HP)`]);
+      const npc = currentRole === 'gm' ? foes.filter(f => u.alvo === 'vivo' ? !isRobot(f) : u.alvo === 'maquina' && isRobot(f)).map(f => ['f:' + f.id, `${f.name} (${f.cur}/${f.pv})`]) : [];
+      const veh = u.alvo === 'vivo' ? [] : Object.entries(VEH).map(([k, v]) => ['v:' + k, `${v.nome} (${v.hp}/${v.hpMax} SDP)`]);
+      return [...chars, ...npc, ...veh];
+    }
+    function useItem(i) {
+      const c = getActiveChar(), it = c?.inventory?.[i], u = it && usoDe(it); if (!u || !canEditChar(c.id)) return;
+      const t = alvos(u); if (!t.length) { showToast('Sem alvo', 'Nenhum alvo compatível com este item.', true); return; }
+      openModal(`Usar: ${esc(it.base || it.name)}`, `<p class="text-xs mb-2">${u.dv ? `Teste TEC + perícia + 1d10 contra DV ${u.dv}. Sucesso cura ${u.dado}d6.` : 'Sem teste: cura CORPO + VON do alvo.'} O item é consumido mesmo na falha.</p><select id="use-to" class="btn w-full">${t.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select>`, `<button class="btn on" onclick="applyUse(${i})">Aplicar</button>`);
+    }
+    function applyUse(i) {
+      const c = getActiveChar(), it = c?.inventory?.[i], u = it && usoDe(it); if (!u || !canEditChar(c.id)) return;
+      const [k, id] = document.getElementById('use-to').value.split(/:(.+)/);
+      const tc = k === 'c' ? charsMap[id] : null, f = k === 'f' ? foe(id) : null, v = k === 'v' ? VEH[id] : null;
+      if (!tc && !f && !v) return;
+      const [cur, max] = tc ? [tc.hp.cur, tc.hp.max] : f ? [f.cur, f.pv] : [v.hp, v.hpMax];
+      if (cur >= max) { showToast('Nada a curar', 'O alvo já está inteiro.'); return; }
+      const ids = u.alvo === 'vivo' ? ['paramedico', 'primeiros_socorros'] : v ? ['tec_veiculos', 'tec_basica'] : ['cibertech', 'tec_basica'];
+      const lvl = Math.max(0, ...(c.skills || []).filter(x => ids.includes(x.id)).map(x => x.level || 0));
+      let ok = true, gain, test = '';
+      if (u.dv) {
+        const d = randD(10), total = statVal(c, 'TECH') + lvl + itemSkill(c, u.alvo === 'vivo' ? 'Primeiros Socorros' : 'Técnico') + d;
+        ok = total > u.dv; test = ` (teste ${total} vs DV ${u.dv})`;
+        gain = Array.from({ length: u.dado }, () => randD(6)).reduce((a, b) => a + b, 0);
+      } else gain = tc ? statVal(tc, 'BODY') + statVal(tc, 'WILL') : f ? (f.stats?.BODY || 5) + (f.stats?.WILL || 5) : 0;
+      if ((it.qty || 1) > 1) setQty(it, it.qty - 1); else c.inventory.splice(i, 1);
+      const novo = ok ? Math.min(max, cur + gain) : cur;
+      if (tc) { tc.hp.cur = novo; persistChar(id, true); }
+      else if (f) { f.cur = novo; if (f.char) f.char.hp.cur = novo; saveFoes(); }
+      else { v.hp = novo; vehSave(id); }
+      persistChar(c.id, true);
+      const alvo = tc?.name || f?.name || v.nome, msg = ok ? `${c.name} recuperou ${novo - cur} de ${alvo}${test}` : `${c.name} falhou em tratar ${alvo}${test}`;
+      pushLog({ type: 'transfer', message: msg }); closeModal(); renderActiveSheet(); showToast(ok ? 'Sucesso' : 'Falha', msg, !ok);
+    }
+    Object.assign(window, { useItem, applyUse });
+
+    // Consumo e contagem de itens: caixas de munição têm tiros
+    const boxSize = n => /\(cartuchos\)|carregador/i.test(n) ? 1 : /muni[çc]|cinto|proj[ée]t|dardo|cartucho/i.test(n) ? 10 : 1;
+    const consumivel = (n, cat) => /muni|droga|ca[çc]a|mantimento|suprimento/i.test(cat || '') || /muni[çc]|cinto|proj[ée]t|dardo|cartucho|carregador|m[íi]ssil|granada|carga|ra[çc][ãõ]|mre|[áa]gua|sinalizador|isca|armadilha|rastreador|combust|c[ée]lula|refil|speedheal|kit de|arp[ãa]o|cabo de/i.test(n);
+    const restam = (x, n) => boxSize(n) > 1 ? ` (${x.r ?? boxSize(n)}/${boxSize(n)} tiros na caixa)` : '';
+    // gasta até "want" unidades/tiros; devolve quanto gastou. left() = caixas, take() remove uma
+    function gastar(x, n, want, left, take) {
+      let got = 0;
+      while (got < want && left() > 0) {
+        const r = x.r ?? boxSize(n), use = Math.min(r, want - got); got += use;
+        if (r - use > 0) x.r = r - use; else { delete x.r; take(); }
+      }
+      return got;
+    }
+    function gastarChar(c, k, want) {
+      const it = c.inventory[k];
+      let q = qtyOf(it);
+      return gastar(it, nameOf(it), want, () => q, () => { q--; if (q > 0) setQty(it, q); else c.inventory.splice(c.inventory.indexOf(it), 1); });
+    }
+    function consumeItem(i) {
+      const c = getActiveChar(), it = c?.inventory?.[i]; if (!it || !canEditChar(c.id)) return;
+      const n = nameOf(it), gasta = consumivel(n, it.cat);
+      if (gasta) gastarChar(c, i, 1);
+      const msg = `${c.name} usou ${n}${gasta ? ' (consumido 1)' : ''}`;
+      persistChar(c.id, true); pushLog({ type: 'transfer', message: msg }); renderActiveSheet(); showToast('Item usado', msg);
+    }
+    function vehUse(id, i) {
+      const v = vGet(id), x = v?.inv?.[i]; if (!x || !currentRole || x.q < 1) return;
+      const gasta = consumivel(x.n, x.cat);
+      if (gasta) gastar(x, x.n, 1, () => x.q, () => x.q--);
+      pushLog({ type: 'transfer', message: `${v.nome}: ${x.n} usado` }); vehSave(id); vehRefresh(id); showToast('Item usado', x.n);
+    }
+    function vehRefresh(id) { const b = document.getElementById('modal-body'), y = b.scrollTop; openVeh(id); b.scrollTop = y; }
+    function vehAmmo(id, i) {
+      const v = vGet(id), w = v.mods[i].n;
+      const re = /20 ?mm/i.test(w) ? /20 ?mm/i : /\.50|hmg|chaingun/i.test(w) ? /\.50/ : /smg|leve|torreta/i.test(w) ? /leve|torreta|smg/i : /m[íi]ssil/i.test(w) ? /m[íi]ssil/i : /arp[ãa]o|cabo/i.test(w) ? /arp[ãa]o|cabo/i : /40 ?mm|lan[çc]ador/i.test(w) ? /40 ?mm/i : /muni|cinto|proj|c[ée]lula|dardo|cartucho/i;
+      const x = (v.inv || []).find(y => re.test(y.n) && /muni|cinto|proj|c[ée]lula|dardo|cartucho|m[íi]ssil|arp[ãa]o|cabo/i.test(y.n) && y.q > 0);
+      if (!x) { showToast('Sem munição', `Não há munição para ${w} no depósito.`, true); return false; }
+      gastar(x, x.n, 1, () => x.q, () => x.q--); vehSave(id); return true;
+    }
+    Object.assign(window, { consumeItem, vehUse });
+
+    // Armas equipáveis e equipamento de combate nas perícias
+    const bare = it => nameOf(it).replace(/ ×\d+$/, '');
+    function weaponOf(it) {
+      if (it.weapon) return it.weapon;
+      const n = bare(it), x = ITEMS.find(y => y.n === n);
+      if (x?.dm && x.sk && /Arma|Corpo/.test(x.c)) return { name: n, dmg: x.dm, rof: x.rof || 1, skill: SKILL_MAP[x.sk] || 'armas_curtas', ammo: x.mag ? `${x.mag}/${x.mag}` : '—', bonus: x.b || 0, notes: x.e || '' };
+      if (/muni|carregador|cartucho|mira|luneta|coldre/i.test(n)) return null;
+      if (/fuzil|fuzis|rifle/i.test(n)) return { name: n, dmg: '5d6', rof: 1, skill: 'armas_longas', ammo: '25/25' };
+      if (/pistola|revólver/i.test(n)) return { name: n, dmg: '3d6', rof: 2, skill: 'armas_curtas', ammo: '12/12' };
+      if (/faca|espada|lâmina|katana|machado/i.test(n)) return { name: n, dmg: '3d6', rof: 2, skill: 'armas_brancas', ammo: '—' };
+      return null;
+    }
+    function equipWeapon(c, it, on) {
+      const w = weaponOf(it); if (!w) return;
+      c.weapons = c.weapons || [];
+      const k = c.weapons.findIndex(y => y.id === it.id);
+      if (on && k < 0) c.weapons.push({ ...w, id: it.id });
+      if (!on && k >= 0) it.weapon = c.weapons.splice(k, 1)[0];
+    }
+    function stowWeapon(i) {
+      const c = getActiveChar(), w = c?.weapons?.[i]; if (!w || !canEditChar(c.id)) return;
+      c.inventory = c.inventory || [];
+      let it = c.inventory.find(x => x.id === w.id);
+      if (!it) { it = { id: w.id || 'it-' + Date.now(), name: w.name, base: w.name, qty: 1, cat: 'Arma', desc: `Dano ${w.dmg}` }; c.inventory.push(it); }
+      it.weapon = w; it.equipped = false; c.weapons.splice(i, 1); persistChar(c.id, true); renderActiveSheet(); showToast('Guardada', w.name);
+    }
+    function loadoutPanel(c) {
+      const guns = (c.weapons || []).map(w => { const sk = (c.skills || []).find(k => k.id === w.skill), base = (sk ? statVal(c, sk.stat) + sk.level : statVal(c, 'REF')) + (w.bonus || 0);
+        return `<div class="skill mb-1"><span>${esc(w.name)}<small>${esc(sk?.name || 'REF')} • dano ${esc(w.dmg)} • munição ${esc(w.ammo || '—')}</small></span><button class="btn on" onclick="rollCyberSkill('${c.id}', 'Ataque: ${jsq(w.name)}', ${base})">Atacar +${base}</button></div>`; }).join('');
+      const ammo = (c.inventory || []).filter(x => x.equipped && /muni|carregador|cartucho|cinto/i.test(bare(x))).map(x => `<div class="skill mb-1"><span>${esc(nameOf(x))}${restam(x, bare(x))}</span></div>`).join('');
+      return `<div class="panel"><div class="head">Armas e munição equipadas</div>${guns || '<p class="text-xs">Nenhuma arma equipada.</p>'}${ammo}</div>`;
+    }
+    Object.assign(window, { stowWeapon });
+    // ===== Desafios de hacking =====
+    const HKEY = 'destino_entre_nos_hack';
+    let HACK = []; try { HACK = JSON.parse(localStorage.getItem(HKEY)) || []; } catch {}
+    const DIF = { facil: 'Fácil', medio: 'Médio', dificil: 'Difícil', quase: 'Quase impossível' };
+    const WORDS = { facil: 'RATO GATO NEON CHAVE DADOS LUME', medio: 'MATRIZ SERVIDOR CIRCUITO FIREWALL NUCLEO', dificil: 'PROTOCOLO SENTINELA CRIPTEX MAINFRAME ANDROIDE', quase: 'SINGULARIDADE OBLIVION PROMETEUS LEVIATA ARQUIMEDES' };
+    const bytes = (t, b, pad) => [...t].map(ch => ch.charCodeAt(0).toString(b).toUpperCase().padStart(pad, '0')).join(' ');
+    const cesar = (t, n) => t.replace(/[A-Z]/g, l => String.fromCharCode((l.charCodeAt(0) - 65 + n) % 26 + 65)).replace(/\d/g, d => (+d + n) % 10);
+    const MORSE = Object.fromEntries('A.- B-... C-.-. D-.. E. F..-. G--. H.... I.. J.--- K-.- L.-.. M-- N-. O--- P.--. Q--.- R.-. S... T- U..- V...- W.-- X-..- Y-.-- Z--.. 0----- 1.---- 2..--- 3...-- 4....- 5..... 6-.... 7--... 8---.. 9----.'.split(' ').map(x => [x[0], x.slice(1)]));
+    const METODOS = {
+      bin: ['Binário', t => bytes(t, 2, 8), 'Cada bloco de 8 bits é um caractere ASCII. Some os valores das casas 128-64-32-16-8-4-2-1 onde houver 1. A=65, Z=90, 0=48.'],
+      hex: ['Hexadecimal', t => bytes(t, 16, 2), 'Cada par é um caractere ASCII. Valor = 1º dígito × 16 + 2º dígito (A=10 ... F=15). A=41, Z=5A, 0=30.'],
+      dec: ['Decimal ASCII', t => bytes(t, 10, 2), 'Cada número é um código ASCII. A=65, B=66 ... Z=90; 0=48 ... 9=57.'],
+      cesar: ['Cifra de César', (t, n) => cesar(t, n), 'Cada letra (ou dígito) foi avançada um número fixo de casas. Volte o mesmo número até surgir algo que faça sentido.'],
+      atbash: ['Espelho (Atbash)', t => t.replace(/[A-Z]/g, l => String.fromCharCode(155 - l.charCodeAt(0))).replace(/\d/g, d => 9 - d), 'O alfabeto está espelhado: A↔Z, B↔Y, C↔X. Nos números, 0↔9, 1↔8.'],
+      morse: ['Código Morse', t => [...t].map(ch => MORSE[ch]).join(' / '), 'Cada grupo entre barras é um caractere. Use a tabela Morse: E=. T=- A=.- N=-. S=... O=---'],
+      b64: ['Base64', t => btoa(t), 'Troque cada símbolo pelo índice de 6 bits (A-Z=0-25, a-z=26-51, 0-9=52-61), junte os bits e leia de 8 em 8 como ASCII.'],
+      logica: ['Senha lógica', null, 'Descubra a regra da sequência. A senha é o próximo número.']
+    };
+
+    // Alvos: [nome, efeitos em caso de sucesso, consequência da falha]
+    const ALVOS = {
+      porta: ['Porta', ['Abrir sem ativar o alarme', 'Trancar e prender quem está dentro', 'Abrir todas as portas do setor'], 'A porta trava e o alarme dispara.'],
+      alarme: ['Alarme', ['Desativar o alarme', 'Disparar alarme falso em outro setor', 'Silenciar o aviso aos guardas'], 'O alarme dispara e chega reforço.'],
+      camera: ['Câmeras', ['Desligar as câmeras', 'Repetir imagem em loop', 'Ver pelas câmeras e marcar inimigos'], 'O invasor é filmado e identificado.'],
+      carro: ['Carro / veículo', ['Destrancar e ligar', 'Travar freios e direção', 'Desligar o motor', 'Rastrear a rota'], 'O veículo trava as portas e emite um sinal de roubo.'],
+      deck: ['Cyberdeck', ['Copiar os dados', 'Apagar programas', 'Fritar o deck (choque)'], 'Contra-invasão: o hacker leva 2d6 de choque.'],
+      implante: ['Ciberware inimigo', ['Choque elétrico', 'Cegar a ciberóptica', 'Travar membros', 'Travar a arma'], 'O alvo percebe a invasão: o hacker leva 1d6 de choque.'],
+      maquina: ['Robô / drone / torreta', ['Choque elétrico', 'Travar membros', 'Travar a arma', 'Desligar sensores'], 'A máquina entra em alerta e passa a mirar o hacker.'],
+      terminal: ['Terminal / cofre', ['Abrir o cofre', 'Roubar arquivos', 'Transferir créditos (o Mestre lança)'], 'Os arquivos são bloqueados e a segurança é avisada.'],
+      infra: ['Luzes / elevador', ['Apagar as luzes', 'Controlar o elevador', 'Sobrecarregar a rede (choque)'], 'Queda de energia que denuncia o grupo.']
+    };
+    // efeito em inimigo/NPC: [ataque, MOVE, dados de choque]
+    const DEBUFF = { 'Choque elétrico': [0, 0, 3], 'Cegar a ciberóptica': [-4, 0, 0], 'Travar membros': [-2, -4, 0], 'Travar a arma': [-4, 0, 0], 'Desligar sensores': [-4, -2, 0], 'Fritar o deck (choque)': [0, 0, 2], 'Sobrecarregar a rede (choque)': [0, 0, 2], 'Travar freios e direção': [0, -6, 0] };
+    const d6 = n => Array.from({ length: n }, () => randD(6)).reduce((a, b) => a + b, 0);
+    const hkNota = h => h.alvo && h.status !== 'aberto' ? `<p class="text-xs mt-1"><b>Consequência:</b> ${esc(h.status === 'ok' ? h.efeito + (h.foeName ? ' em ' + h.foeName : '') : ALVOS[h.alvo][2])}${h.nota ? ' (' + esc(h.nota) + ')' : ''}</p>` : h.alvo ? `<p class="text-xs">Alvo: ${ALVOS[h.alvo][0]} • objetivo: ${esc(h.efeito)}${h.foeName ? ' • ' + esc(h.foeName) : ''} • tentativas: ${3 - (h.tries || 0)}</p>` : '';
+
+    // Contabilidade dos efeitos de hacking em inimigos e NPCs
+    const sofridos = id => HACK.filter(h => h.foe === id && h.status === 'ok' && h.applied);
+    function fxTexto(id) {
+      const l = sofridos(id); if (!l.length) return '';
+      const soma = i => l.reduce((t, h) => t + (h.delta?.[i] || 0), 0), dano = l.reduce((t, h) => t + (h.dano || 0), 0);
+      return `${l.length} invasão(ões) • ${l.filter(h => h.delta && (h.delta[0] || h.delta[1])).length} debuff(s) ativo(s) • ataque ${soma(0)} • MOVE ${soma(1)} • dano total ${dano}`;
+    }
+    function fxPanel(id) {
+      const l = sofridos(id); if (!l.length) return '';
+      return `<div class="panel"><div class="head">Efeitos de hacking</div><p class="text-xs mb-1">${fxTexto(id)}</p>${l.map(h => `<div class="skill mb-1"><span>${esc(h.efeito)}<small>${esc(h.nota || '')} • por ${esc(charsMap[h.to]?.name || '?')}</small></span>${h.delta && (h.delta[0] || h.delta[1]) ? `<button class="btn" onclick="hkUndo('${h.id}')">Encerrar</button>` : ''}</div>`).join('')}</div>`;
+    }
+    function fxResumo() {
+      const el = document.getElementById('hub-tab-inimigos'); if (!el || currentRole !== 'gm') return;
+      el.querySelector('#fx-resumo')?.remove();
+      const html = foes.filter(f => sofridos(f.id).length).map(f => `<div class="skill mb-1"><span>${esc(f.name)} (${f.cur}/${f.pv})<small>${fxTexto(f.id)}</small></span></div>`).join('');
+      if (html) el.insertAdjacentHTML('afterbegin', `<div id="fx-resumo" class="panel"><div class="head">Inimigos afetados por hacking</div>${html}</div>`);
+    }
+    function setFoe(f, atk, mv, hp) {
+      f.base = (f.base || 0) + atk; f.move = Math.max(0, (f.move || 0) + mv); f.cur = Math.max(0, f.cur - hp);
+      if (f.char) { f.char.stats.MOVE = f.move; f.char.hp.cur = f.cur; }
+    }
+    // só o aparelho do Mestre aplica: os inimigos ficam salvos nele
+    function hkApply() {
+      let mudou = false;
+      HACK.forEach(h => {
+        if (!h.alvo || h.status === 'aberto' || h.applied) return;
+        h.applied = true; mudou = true;
+        if (h.status === 'ok') {
+          const f = h.foe && foe(h.foe), e = DEBUFF[h.efeito]; if (!f || !e) return;
+          const dano = d6(e[2]), antes = f.move || 0; setFoe(f, e[0], e[1], dano);
+          h.dano = dano; h.delta = [e[0], (f.move || 0) - antes]; h.nota = [e[0] && `ataque ${e[0]}`, h.delta[1] && `MOVE ${h.delta[1]}`, dano && `${dano} de dano`].filter(Boolean).join(', ');
+          saveFoes();
+        } else if (h.alvo === 'deck' || h.alvo === 'implante') {
+          const c = charsMap[h.to]; if (!c) return;
+          const dano = d6(h.alvo === 'deck' ? 2 : 1); c.hp.cur = Math.max(0, c.hp.cur - dano); h.nota = `-${dano} HP`; persistChar(h.to, true);
+        }
+      });
+      if (mudou) { hkSave(); renderEnemiesTab(); }
+    }
+    function hkUndo(id) {
+      const h = hkFind(id), f = h?.delta && foe(h.foe); if (!f || currentRole !== 'gm') return;
+      setFoe(f, -h.delta[0], -h.delta[1], 0); delete h.delta; h.nota = 'debuff encerrado'; saveFoes(); hkSave(); renderEnemiesTab();
+    }
+    Object.assign(window, { hkUndo });
+    const hk = { alvo: 'porta', efeito: 0, foe: '', to: '', dif: 'facil', met: 'bin', tipo: 'palavra', tempo: 0, ops: [] };
+    const rnd = n => Math.floor(Math.random() * n);
+    function gerar() {
+      const lv = Object.keys(DIF).indexOf(hk.dif), custom = (document.getElementById('hk-custom')?.value || '').normalize('NFD').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      hk.ops = [0, 1, 2, 3].map(() => {
+        if (hk.met === 'logica') {
+          const a = 2 + rnd(7), d = 2 + rnd(6); let seq = [a];
+          for (let i = 1; i < 6; i++) { const p = seq[i - 1]; seq.push(lv === 0 ? p + d : lv === 1 ? p * 2 + d : lv === 2 ? p + i * i + d : i < 2 ? d : p + seq[i - 2] + i); }
+          return { answer: String(seq.pop()), prompt: seq.join(' · ') + ' · ?' };
+        }
+        const w = WORDS[hk.dif].split(' '), answer = custom || (hk.tipo === 'numero' ? Array.from({ length: 4 + lv * 2 }, () => rnd(10)).join('') : w[rnd(w.length)]);
+        const n = 1 + rnd(lv < 2 ? 3 : 9);
+        let t = answer; if (lv === 3 && hk.met !== 'cesar') t = cesar(t, n);
+        return { answer, n, camada: t !== answer, prompt: METODOS[hk.met][1](t, n) };
+      });
+      renderHack();
+    }
+    function hkSet(k, v) { hk[k] = v; if (k === 'alvo') { hk.efeito = 0; hk.foe = ''; } hk.ops = []; renderHack(); }
+    function hkSave() {
+      HACK = HACK.filter((h, i) => i < 30 || (h.delta && (h.delta[0] || h.delta[1])));
+      try { localStorage.setItem(HKEY, JSON.stringify(HACK)); } catch {}
+      if (firebaseReady && auth?.currentUser) setDoc(doc(db, ...dataPath('campaign_meta'), 'hack'), { list: HACK }).catch(e => console.error('Hack:', e));
+      renderHack();
+    }
+    function hkSend(i) {
+      const o = hk.ops[i], to = hk.to || charIds()[0]; if (!o || currentRole !== 'gm') return;
+      const efeito = ALVOS[hk.alvo][1][hk.efeito], f = DEBUFF[efeito] && foe(hk.foe);
+      if (DEBUFF[efeito] && ['implante', 'maquina'].includes(hk.alvo) && !f) { showToast('Escolha o inimigo', 'Este efeito precisa de um alvo.', true); return; }
+      HACK.unshift({ ...o, alvo: hk.alvo, efeito, foe: f ? f.id : '', foeName: f ? f.name : '', id: 'h' + Date.now(), to, met: hk.met, dif: hk.dif, limit: hk.tempo, status: 'aberto' });
+      hk.ops = []; hkSave(); showToast('Desafio enviado', charsMap[to].name);
+    }
+    function dicas(h) {
+      const c = charsMap[h.to]; if (!c) return { pontos: 0, list: [] };
+      const sk = Math.max(0, ...(c.skills || []).filter(k => ['cibertech', 'eletronica', 'tec_basica'].includes(k.id)).map(k => k.level || 0));
+      const pontos = statVal(c, 'INT') + sk + (c.role === 'Netrunner' ? c.roleRank || 0 : 0);
+      const all = [`A resposta tem ${h.answer.length} caracteres e ${/^\d+$/.test(h.answer) ? 'só números' : 'é uma palavra'}.`];
+      if (h.met === 'logica') all.push('Compare cada número com o anterior (ou com os dois anteriores).', `O último dígito é ${h.answer.slice(-1)}.`);
+      else {
+        if (h.camada || h.met === 'cesar') all.push(h.met === 'cesar' ? `O deslocamento é ${h.n}.` : `Há uma segunda camada: depois de decodificar, volte ${h.n} casas (César).`);
+        all.push(`Começa com "${h.answer[0]}".`, `Primeira metade: ${h.answer.slice(0, Math.ceil(h.answer.length / 2))}`);
+      }
+      return { pontos, list: all.slice(0, pontos >= 20 ? 4 : pontos >= 16 ? 3 : pontos >= 12 ? 2 : pontos >= 9 ? 1 : 0) };
+    }
+    function hkCard(h) {
+      const gm = currentRole === 'gm', d = dicas(h), aberto = h.status === 'aberto', iniciou = !h.limit || h.end;
+      let body = '';
+      if (!gm && aberto && !iniciou) body = `<button class="btn on w-full" onclick="hkStart('${h.id}')">Iniciar (${h.limit / 60} min)</button>`;
+      else body = `<div class="font-mono text-sm break-all bg-[#07080a] p-2 my-1">${esc(h.prompt)}</div><p class="text-xs"><b>Como resolver:</b> ${esc(METODOS[h.met][2])}</p><p class="text-xs mt-1"><b>Dicas (hack ${d.pontos}):</b> ${d.list.map(esc).join(' • ') || 'nenhuma'}</p>`
+        + (aberto && !gm ? `<div class="flex gap-1 mt-1"><input placeholder="Resposta" autocomplete="off" class="flex-1 min-w-0 bg-[#101317] text-white p-2 text-sm"><button class="btn on" onclick="hkTry('${h.id}', this.previousElementSibling.value)">Invadir</button></div>` : '');
+      return `<div class="panel"><div class="head">${DIF[h.dif]} • ${METODOS[h.met][0]}</div><p class="text-xs">${esc(charsMap[h.to]?.name || '?')} • ${h.status === 'ok' ? '✅ INVADIDO' : h.status === 'falha' ? '⛔ FALHOU' : h.end ? `⏱ <span data-end="${h.end}"></span>` : h.limit ? `${h.limit / 60} min (não iniciado)` : 'sem tempo'}</p>${hkNota(h)}${body}${gm && h.delta ? `<button class="btn" onclick="hkUndo('${h.id}')">Encerrar debuff</button>` : ''}${gm ? `<p class="text-xs mt-1">Resposta: <b>${esc(h.answer)}</b></p><button class="btn" onclick="hkDel('${h.id}')">Excluir</button>` : ''}</div>`;
+    }
+    function renderHack() {
+      const el = document.getElementById('hub-tab-hack'); if (!el || document.activeElement?.matches?.('#hub-tab-hack input')) return;
+      if (!hk.to) hk.to = charIds()[0];
+      const gm = currentRole === 'gm', custom = document.getElementById('hk-custom')?.value || '';
+      const grupo = (t, k, ops) => `<div class="head">${t}</div><div class="flex flex-wrap gap-1 mb-2">${ops.map(([v, n]) => `<button class="btn ${hk[k] === v ? 'on' : ''}" onclick="hkSet('${k}', ${typeof v === 'number' ? v : `'${v}'`})">${esc(n)}</button>`).join('')}</div>`;
+      const painel = !gm ? '' : `<div class="panel">${grupo('Jogador', 'to', charIds().map(i => [i, charsMap[i].name]))}${grupo('O que hackear', 'alvo', Object.entries(ALVOS).map(([k, a]) => [k, a[0]]))}${grupo('Consequência do sucesso', 'efeito', ALVOS[hk.alvo][1].map((n, i) => [i, n]))}${DEBUFF[ALVOS[hk.alvo][1][hk.efeito]] ? grupo('Inimigo / NPC atingido', 'foe', foes.map(f => [f.id, f.name])) : ''}<p class="text-xs mb-2">Se falhar: ${ALVOS[hk.alvo][2]}</p>${grupo('Dificuldade', 'dif', Object.entries(DIF))}${grupo('Método', 'met', Object.entries(METODOS).map(([k, m]) => [k, m[0]]))}${grupo('Resposta', 'tipo', [['palavra', 'Palavra'], ['numero', 'Senha numérica']])}${grupo('Tempo', 'tempo', [[0, 'Sem'], [60, '1 min'], [180, '3 min'], [300, '5 min'], [600, '10 min']])}<input id="hk-custom" value="${esc(custom)}" placeholder="Resposta própria (opcional)" class="w-full bg-[#101317] text-white p-2 mb-1 text-sm"><button class="btn on w-full" onclick="gerar()">Gerar 4 opções</button>${hk.ops.map((o, i) => `<div class="skill mt-1"><span class="min-w-0 break-all">${esc(o.answer)}<small style="text-transform:none">${esc(o.prompt)}</small></span><button class="btn" onclick="hkSend(${i})">Enviar</button></div>`).join('')}</div>`;
+      el.innerHTML = painel + (HACK.filter(h => gm || h.to === currentPlayerCharId).map(hkCard).join('') || '<p class="text-xs text-zinc-400">Nenhum desafio.</p>');
+    }
+    const hkFind = id => HACK.find(h => h.id === id);
+    function hkRefresh(id) { hkSave(); if (!document.getElementById('hub-tab-hack').offsetParent) hkOpen(id); }
+    function hkOpen(id) { const h = hkFind(id); if (h) openModal('Invasão', hkCard(h), ''); }
+    function hkStart(id) { const h = hkFind(id); if (h) { h.end = Date.now() + h.limit * 1000; hkRefresh(id); } }
+    function hkTry(id, v) {
+      const h = hkFind(id); if (!h || h.status !== 'aberto') return;
+      if (v.normalize('NFD').replace(/[^a-zA-Z0-9]/g, '').toUpperCase() !== h.answer) {
+        h.tries = (h.tries || 0) + 1; if (h.tries >= 3) h.status = 'falha';
+        document.activeElement?.blur(); showToast('Acesso negado', h.status === 'falha' ? 'Sistema bloqueado.' : `Restam ${3 - h.tries} tentativas.`, true); hkRefresh(id); return;
+      }
+      h.status = 'ok'; pushLog({ type: 'transfer', message: `${charsMap[h.to]?.name} invadiu o sistema (${DIF[h.dif]})` });
+      document.activeElement?.blur(); showToast('Acesso liberado', 'Invasão concluída.'); hkRefresh(id);
+    }
+    function hkDel(id) { hkUndo(id); HACK = HACK.filter(h => h.id !== id); hkSave(); }
+    setInterval(() => {
+      if (currentRole === 'gm') hkApply();
+      let venceu = false;
+      HACK.forEach(h => { if (h.status === 'aberto' && h.end && Date.now() > h.end) { h.status = 'falha'; venceu = true; } });
+      if (venceu) { document.activeElement?.blur(); hkSave(); showToast('Tempo esgotado', 'A invasão falhou.', true); }
+      document.querySelectorAll('[data-end]').forEach(e => { const s = Math.max(0, Math.ceil((e.dataset.end - Date.now()) / 1000)); e.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; });
+      const b = document.getElementById('hk-alert'), h = currentRole === 'player' && HACK.find(x => x.to === currentPlayerCharId && x.status === 'aberto');
+      if (b) { b.classList.toggle('hidden', !h); b.dataset.id = h?.id || ''; }
+    }, 1000);
+    Object.assign(window, { gerar, hkSet, hkSend, hkStart, hkTry, hkDel, hkOpen, renderHack });
+
+    // Placas de blindagem: desgastam e precisam ser trocadas
+    const PLACA = 'Placa balística';
+    const spMax = (a, p) => a[p + 'Max'] ?? (a[p + 'Max'] = a[p] || 0);
+    function armorPanel(c, editable) {
+      const f = c.id?.startsWith('foe:') && foe(c.id.slice(4));
+      if (!f || !(isMachine(c) || isRobot(f))) return '';
+      const a = c.armor || (c.armor = { body: 0, head: 0 }), n = (c.inventory || []).filter(x => bare(x) === PLACA).reduce((t, x) => t + qtyOf(x), 0);
+      const row = (p, nome) => `<div class="skill mb-1"><span>${nome}: SP <b>${a[p] || 0}/${spMax(a, p)}</b><small>${a[p] < spMax(a, p) ? 'PLACA DANIFICADA' : 'íntegra'}</small></span>${editable ? `<span class="flex gap-1"><button class="btn" onclick="tomarDano('${p}')">Levar dano</button>${a[p] < spMax(a, p) ? `<button class="btn on" onclick="trocarPlaca('${p}')">Trocar placa</button>` : ''}</span>` : ''}</div>`;
+      return `<div class="panel"><div class="head">Blindagem • placas na mochila: ${n} • no Warlog: ${(VEH.warlog.inv || []).find(x => x.n === PLACA)?.q || 0}</div>${editable ? '<input id="dmg-in" type="number" min="1" placeholder="Dano recebido" class="w-full bg-[#101317] text-white p-2 mb-1">' : ''}${row('body', 'Corpo')}${row('head', 'Cabeça')}</div>`;
+    }
+    function tomarDano(p) {
+      const c = getActiveChar(), d = Math.floor(Number(document.getElementById('dmg-in')?.value)); if (!c || !canEditChar(c.id) || !(d > 0)) { showToast('Dano', 'Informe o dano recebido.', true); return; }
+      const a = c.armor, sp = a[p] || 0; spMax(a, p);
+      let real = Math.max(0, d - sp); if (p === 'head') real *= 2;
+      if (real) { c.hp.cur = Math.max(0, c.hp.cur - real); a[p] = Math.max(0, sp - 1); }
+      const msg = real ? `${c.name}: -${real} HP, SP caiu para ${a[p]}` : `${c.name}: a placa segurou`;
+      persistChar(c.id, true); pushLog({ type: 'transfer', message: msg }); renderActiveSheet(); showToast('Dano', msg);
+    }
+    function trocarPlaca(p) {
+      const c = getActiveChar(); if (!c || !canEditChar(c.id)) return;
+      const k = (c.inventory || []).findIndex(x => bare(x) === PLACA);
+      const dep = (VEH.warlog.inv || []).find(x => x.n === PLACA && x.q > 0);
+      if (k < 0 && !dep) { showToast('Sem placas', 'Não há placas na mochila nem no Warlog.', true); return; }
+      if (k >= 0) gastarChar(c, k, 1); else { dep.q--; vehSave('warlog'); } c.armor[p] = spMax(c.armor, p); persistChar(c.id, true); renderActiveSheet(); showToast('Placa trocada', `SP ${c.armor[p]}`);
+    }
+    function vehPlaca(id) {
+      const v = vGet(id); if (!v || !currentRole) return;
+      if (v.sp >= (v.spMax ?? v.sp)) { showToast(v.nome, 'A blindagem está íntegra.'); return; }
+      const x = (v.inv || []).find(y => /placas? de blindagem|placa bal[íi]stica/i.test(y.n) && y.q > 0);
+      if (!x) { showToast('Sem placas', 'Não há placas no depósito deste veículo.', true); return; }
+      x.q--; v.sp = v.spMax; vehSave(id); vehRefresh(id); showToast(v.nome, `Placas trocadas: SP ${v.sp}`);
+    }
+    Object.assign(window, { tomarDano, trocarPlaca, vehPlaca });
+    Object.assign(window, { injDamage, takeSup, giveMag, reloadWeapon });
     const quickMoney = () => '<div class="flex gap-1 my-1">' + [1, 5, 10, 50, 100].map(n => `<button class="btn flex-1" onclick="const e=document.getElementById('mv'); e.value=(+e.value||0)+${n}">+${n}</button>`).join('') + '<button class="btn" onclick="document.getElementById(\'mv\').value=\'\'">Zerar</button></div>';
     // Malorian: recuo e Link Inteligente
     function malorian(c, label) {
       if (!c || !/^Ataque: Malorian/i.test(label)) return 0;
       const has = r => (c.cyberware || []).some(y => r.test(y.name)), hurt = /Malorian/;
-      if (c.stats.BODY < 8 && !has(/cyberarm|braço.*cib|linear frame|estrutura linear/i)) {
+      if (statVal(c, 'BODY') < 8 && !has(/cyberarm|braço.*cib|linear frame|estrutura linear/i)) {
         if ((c.injuries || []).some(t => hurt.test(t))) { showToast('Braço quebrado', 'Trate o ferimento ou instale um Cyberarm antes de disparar.', true); return null; }
-        c.injuries = [...(c.injuries || []), 'Braço quebrado pelo recuo da Malorian']; c.hp.cur = Math.max(0, c.hp.cur - 5); persistChar(c.id, true); setTimeout(renderActiveSheet, 0);
+        c.injuries = [...(c.injuries || []), 'Braço quebrado pelo recuo da Malorian']; c.hp.cur = Math.max(0, c.hp.cur - 5); (c.injDmg = c.injDmg || []).push('Braço quebrado pelo recuo da Malorian'); persistChar(c.id, true); setTimeout(renderActiveSheet, 0);
         setTimeout(() => showToast('Coice da Malorian', 'BODY menor que 8: o braço quebrou neste disparo. -5 HP.', true), 1500);
       }
       return has(/smartgun|link inteligente/i) && has(/plug/i) ? 1 : 0;
@@ -3135,8 +3503,8 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       c.inventory.push({ id: 'it-' + Date.now(), name, cat: document.getElementById('ni-cat').value.trim() || 'Item', equipped: false, desc: document.getElementById('ni-desc').value.trim() });
       persistChar(c.id, true); renderActiveSheet(); closeModal();
     }
-    function toggleEquipItem(i) { const c = getActiveChar(); if (!c) return; c.inventory[i].equipped = !c.inventory[i].equipped; persistChar(c.id, true); renderActiveSheet(); }
-    function deleteInvItem(i) { const c = getActiveChar(); if (!c) return; c.inventory.splice(i, 1); persistChar(c.id, true); renderActiveSheet(); }
+    function toggleEquipItem(i) { const c = getActiveChar(); if (!c) return; const it = c.inventory[i]; it.equipped = !it.equipped; wearArmor(c, it, it.equipped); equipWeapon(c, it, it.equipped); persistChar(c.id, true); renderActiveSheet(); }
+    function deleteInvItem(i) { const c = getActiveChar(); if (!c) return; equipWeapon(c, c.inventory[i], false); c.inventory.splice(i, 1); persistChar(c.id, true); renderActiveSheet(); }
 
     function openTransferModal(itemIdx) {
       const from = getActiveChar(); if (!from) return;
@@ -3152,6 +3520,7 @@ APOSENTO DE ELIAS: um casulo escuro atrás da cabine, cheio de telas, cabos e ad
       const from = getActiveChar(); const to = charsMap[targetId];
       if (!from || !to) return;
       const why = bagFull(to, from.inventory[itemIdx]?.name); if (why) { showToast('Depósito cheio', why, true); return; }
+      { const src = getActiveChar(), t = src?.inventory?.[itemIdx]; if (t && canEditChar(src.id)) { equipWeapon(src, t, false); t.equipped = false; } }
       const [moved] = from.inventory.splice(itemIdx, 1);
       if (!moved) return;
       moved.equipped = false;
